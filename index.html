@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>M-BOLVER</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    :root{
+        --bg: #0b1220;
+        --card: #071026;
+        --accent: #2b66ff;
+        --muted: #98a0b3;
+        --glass: rgba(255,255,255,0.03);
+        --success: #3ddc84;
+    }
+    *{box-sizing:border-box}
+    body{
+        margin:0;
+        font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+        background: linear-gradient(180deg, #07102a 0%, #00102a 100%);
+        color:#e6eef8;
+        padding:24px;
+    }
+    .wrap{
+        max-width:1100px;
+        margin:0 auto;
+        display:grid;
+        grid-template-columns: 420px 1fr;
+        gap:20px;
+        align-items:start;
+    }
+
+    .card{
+        background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+        border:1px solid rgba(255,255,255,0.04);
+        padding:18px;
+        border-radius:12px;
+        box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+    }
+
+    h1{margin:0 0 8px 0; font-size:20px; color:var(--accent)}
+    label{display:block; margin-top:12px; color:var(--muted); font-size:13px}
+    input[type="number"], input[type="text"], select {
+        width:100%; padding:10px 12px; margin-top:6px; border-radius:8px;
+        border:1px solid rgba(255,255,255,0.04); background:var(--card); color:inherit;
+    }
+    .row {display:flex; gap:8px;}
+    .row > * {flex:1}
+    button {
+        margin-top:12px; padding:10px 12px; border-radius:10px; border:none;
+        background: linear-gradient(90deg, var(--accent), #1b4bff); color:white;
+        cursor:pointer; font-weight:600;
+    }
+    button.secondary {
+        background:transparent;
+        border:1px solid rgba(255,255,255,0.06);
+        color:var(--muted);
+    }
+    pre {
+        background: #031226;
+        padding:12px;
+        border-radius:8px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", monospace;
+        font-size:13px;
+        color:#cfe7ff;
+        max-height:320px;
+        overflow:auto;
+    }
+
+    /* right column */
+    .right {
+        display:flex; flex-direction:column; gap:16px;
+    }
+    .meta {
+        display:flex; gap:12px; align-items:center;
+    }
+    .tiny {
+        font-size:13px; color:var(--muted)
+    }
+    .chip {
+        padding:6px 10px; border-radius:999px; background:rgba(255,255,255,0.03);
+        border:1px solid rgba(255,255,255,0.02); color:var(--muted); font-weight:600;
+    }
+
+    /* image preview */
+    .imgPreview {
+        width:100%;
+        height:160px;
+        background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+        border-radius:8px;
+        display:flex; align-items:center; justify-content:center;
+        overflow:hidden; border:1px solid rgba(255,255,255,0.03);
+    }
+    .imgPreview img { width:100%; object-fit:contain; }
+
+    /* macrostate selector list */
+    .macrosList {
+        display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;
+        max-height:160px; overflow:auto; padding-right:6px;
+    }
+    .macroBtn {
+        padding:8px 10px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.04);
+        color:var(--muted); cursor:pointer; font-size:13px;
+    }
+    .macroBtn.active { background:linear-gradient(90deg,var(--accent),#1b4bff); color:#fff; border:none; box-shadow:0 6px 18px rgba(43,102,255,0.15) }
+
+    footer {text-align:center; color:var(--muted); margin-top:12px; font-size:13px}
+    @media (max-width:1024px){
+        .wrap { grid-template-columns: 1fr; }
+    }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+    <!-- LEFT: controls -->
+    <div class="card">
+        <h1>M-BOLVER</h1>
+
+        <div class="imgPreview" title="Gambar soal (unggahan)">
+            <!-- local path to uploaded image (kept exactly as requested) -->
+            <img src="/mnt/data/82bb0b08-6397-4a00-b8d0-2eef3e6657fe.jpg" alt="Uploaded problem image">
+        </div>
+
+        <label>Jumlah partikel (N)</label>
+        <input id="particles" type="number" value="4" min="1">
+
+        <label>Level energi (pisahkan dengan koma; gunakan bilangan utuh untuk satuan E)</label>
+        <input id="energies" type="text" value="0,1,2,3,4" placeholder="contoh: 0,1,2,3">
+
+        <label>Total energi target (dalam satuan E)</label>
+        <input id="targetEnergy" type="number" value="5" min="0">
+
+        <div class="row">
+            <button id="calcBtn">Hitung Micro/Macro + Entropi</button>
+            <button class="secondary" id="resetBtn">Reset</button>
+        </div>
+
+        <div style="margin-top:12px">
+            <label>Filter & Opsi Tampilan</label>
+            <div class="row" style="margin-top:8px">
+                <select id="sortMacro">
+                    <option value="none">Urutkan macrostate: (default)</option>
+                    <option value="w-desc">Multiplicity (W) besar → kecil</option>
+                    <option value="w-asc">Multiplicity (W) kecil → besar</option>
+                </select>
+                <select id="entropyUnit">
+                    <option value="J">S (J/K)</option>
+                    <option value="k">S (in k)</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="margin-top:12px">
+            <label>Macrostate (pilih untuk plot)</label>
+            <div class="macrosList" id="macrosList">
+                <!-- tombol macrostate akan di-generate di sini -->
+            </div>
+        </div>
+
+        <div style="margin-top:14px" class="tiny">
+            Catatan: Untuk Maxwell–Boltzmann, multiplicity macrostate W = N! / (∏ n_i!).
+            Entropi per macrostate: S = k_B * ln(W). (k_B = 1.380649e-23 J/K)
+        </div>
+    </div>
+
+    <!-- RIGHT: results + chart -->
+    <div class="right">
+
+        <div class="card">
+            <div class="meta">
+                <div>
+                    <div class="tiny">Hasil ringkas</div>
+                    <div style="font-size:18px; font-weight:700; margin-top:6px" id="summaryTitle">Menunggu perhitungan...</div>
+                </div>
+                <div style="margin-left:auto; text-align:right">
+                    <div class="chip" id="wTotalChip">W total: -</div>
+                    <div style="height:6px"></div>
+                    <div class="chip" id="macroCountChip">Macro unik: -</div>
+                </div>
+            </div>
+
+            <hr style="border:none; height:1px; background:rgba(255,255,255,0.03); margin:12px 0">
+
+            <div style="display:flex; gap:12px; align-items:flex-start">
+                <div style="flex:1">
+                    <pre id="microOutput">Microstates akan tampil di sini...</pre>
+                </div>
+                <div style="width:360px">
+                    <canvas id="macroChart" width="360" height="240"></canvas>
+                    <div style="margin-top:8px; font-size:13px; color:var(--muted)" id="chartMeta"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center">
+                <div><strong>Daftar Macrostate & Entropi</strong><div class="tiny">Klik nama macrostate untuk memilih</div></div>
+                <div class="tiny">k_B = 1.380649×10⁻²³ J/K</div>
+            </div>
+
+            <pre id="macroOutput">Macrostate akan muncul di sini...</pre>
+        </div>
+
+        <footer>Built for Adinda • Maxwell–Boltzmann micro/macro visualizer</footer>
+    </div>
+
+</div>
+
+<script>
+/*
+  Features:
+  - Generate all MB microstates (distinguishable particles)
+  - Filter by total energy target
+  - Compute macrostate (occupations per energy level)
+  - Compute multiplicity W_macro = N! / (∏ n_i!)
+  - Compute entropy S = k_B * ln(W)
+  - Show microstates, macrostates, entropy; plot occupancy for selected macrostate
+  - Buttons to toggle/select macrostate for plotting
+*/
+
+const kB = 1.380649e-23;
+
+// Utility factorial with memoization (big integers using JS BigInt)
+const factCache = { "0": 1n, "1": 1n };
+function factorialBig(n){
+    n = BigInt(n);
+    if (factCache[n]) return factCache[n];
+    let start = 2n;
+    let res = 1n;
+    // find highest cached key
+    const keys = Object.keys(factCache).map(x=>BigInt(x)).sort((a,b)=>Number(a-b));
+    if (keys.length>0) {
+        const maxKey = keys[keys.length-1];
+        if (maxKey < n) {
+            res = factCache[maxKey];
+            start = maxKey + 1n;
+        } else {
+            // directly return if exact
+            if (factCache[n]) return factCache[n];
+        }
+    }
+    for (let i=start; i<=n; i++){
+        res = res * i;
+        factCache[i] = res;
+    }
+    return factCache[n];
+}
+
+// generate MB microstates (each particle chooses a level value)
+// energyLevels is array of numbers (e.g. [0,1,2])
+function generateMBStates(N, energyLevels) {
+    const results = [];
+    const M = energyLevels.length;
+    const current = new Array(N);
+
+    function recur(pos){
+        if (pos === N) {
+            results.push([...current]);
+            return;
+        }
+        for (let j=0; j<M; j++){
+            current[pos] = energyLevels[j];
+            recur(pos+1);
+        }
+    }
+    recur(0);
+    return results;
+}
+
+// compute macrostate occupancy vector for a microstate
+function getMacrostate(state, energyLevels) {
+    const occ = new Array(energyLevels.length).fill(0);
+    for (let v of state) {
+        const idx = energyLevels.indexOf(v);
+        occ[idx] += 1;
+    }
+    return occ;
+}
+
+// compute multiplicity W for macrostate using BigInt: W = N! / (prod n_i !)
+function multiplicityBig(N, occArray) {
+    const numerator = factorialBig(N);
+    let denom = 1n;
+    for (let n of occArray){
+        denom *= factorialBig(n);
+    }
+    return numerator / denom;
+}
+
+// convert BigInt to Number if safe, else to string
+function bigToNumberOrString(bi) {
+    try {
+        const num = Number(bi);
+        if (Number.isFinite(num)) return num;
+        return bi.toString();
+    } catch(e) {
+        return bi.toString();
+    }
+}
+
+// MAIN calculation handler
+document.getElementById('calcBtn').addEventListener('click', doCalculation);
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+    document.getElementById('particles').value = 4;
+    document.getElementById('energies').value = "0,1,2,3,4";
+    document.getElementById('targetEnergy').value = 5;
+    document.getElementById('microOutput').textContent = "Microstates akan tampil di sini...";
+    document.getElementById('macroOutput').textContent = "Macrostate akan muncul di sini...";
+    document.getElementById('summaryTitle').textContent = "Menunggu perhitungan...";
+    document.getElementById('macrosList').innerHTML = "";
+    if (window.myChart) window.myChart.destroy();
+});
+
+let macroStateData = []; // array of {occ:[], W:BigInt, S: number (J/K), Wnum: number|string}
+let chart = null;
+let myChart = null;
+
+function doCalculation() {
+    const N = parseInt(document.getElementById('particles').value);
+    const energyLevels = document.getElementById('energies').value
+                            .split(",").map(x => parseInt(x.trim())).filter(x => !Number.isNaN(x));
+    const targetE = parseInt(document.getElementById('targetEnergy').value);
+
+    if (!N || energyLevels.length===0 || isNaN(targetE)) {
+        alert("Periksa input: jumlah partikel, level energi, atau target energi belum benar.");
+        return;
+    }
+
+    // generate all MB microstates
+    const allMicro = generateMBStates(N, energyLevels);
+
+    // filter microstates by total energy
+    const filtered = allMicro.filter(ms => ms.reduce((a,b)=>a+b,0) === targetE);
+
+    // compute macrostates unique and multiplicities
+    const macroMap = new Map(); // key = JSON occ, value = {occ, countMicro, W}
+    for (let ms of filtered) {
+        const occ = getMacrostate(ms, energyLevels);
+        const key = JSON.stringify(occ);
+        if (!macroMap.has(key)) {
+            macroMap.set(key, { occ: occ, countMicro: 0 });
+        }
+        macroMap.get(key).countMicro += 1;
+    }
+
+    // compute multiplicity W (N! / prod n_i!) for each macro; sanity check: sum W should equal filtered.length
+    macroStateData = [];
+    for (let [k, obj] of macroMap.entries()) {
+        const occ = obj.occ;
+        const Wbig = multiplicityBig(N, occ); // multiplicity as BigInt
+        const WnumOrStr = bigToNumberOrString(Wbig);
+        // entropy in J/K
+        let S = Number(Math.log(Number(Wbig))) * kB;
+        // if Wbig too large to convert, fallback to ln via string approx: use ln(N!) - sum ln(n_i!)
+        if (!Number.isFinite(S) || isNaN(S)) {
+            // compute ln using Stirling-ish: ln(n!) ≈ n ln n - n + 0.5 ln(2πn) (works for moderate n)
+            function lnFactorialApprox(n){
+                if (n <= 1) return 0;
+                n = Number(n);
+                return n*Math.log(n) - n + 0.5*Math.log(2*Math.PI*n);
+            }
+            let lnW = lnFactorialApprox(N);
+            for (let ni of occ) lnW -= lnFactorialApprox(ni);
+            S = lnW * kB;
+        }
+
+        macroStateData.push({
+            occ: occ,
+            Wbig: Wbig,
+            Wstr: WnumOrStr,
+            S: S,
+            countMicro: obj.countMicro
+        });
+    }
+
+    // sort macrostates if selected
+    const sortOpt = document.getElementById('sortMacro').value;
+    if (sortOpt === 'w-desc') {
+        macroStateData.sort((a,b) => {
+            // compare BigInt by toString length then string
+            const as = a.Wbig.toString(), bs = b.Wbig.toString();
+            if (as.length !== bs.length) return bs.length - as.length;
+            return bs.localeCompare(as);
+        });
+    } else if (sortOpt === 'w-asc') {
+        macroStateData.sort((a,b) => {
+            const as = a.Wbig.toString(), bs = b.Wbig.toString();
+            if (as.length !== bs.length) return as.length - bs.length;
+            return as.localeCompare(bs);
+        });
+    }
+
+    // create summary & outputs
+    const totalWbig = macroStateData.reduce((acc, m) => acc + m.Wbig, 0n);
+    const totalWstr = totalWbig.toString();
+    const W_total_display = totalWstr;
+
+    document.getElementById('wTotalChip').textContent = "W total: " + W_total_display;
+    document.getElementById('macroCountChip').textContent = "Macro unik: " + macroStateData.length;
+    document.getElementById('summaryTitle').textContent = `Microstates untuk E_total=${targetE}E: ${filtered.length}`;
+
+    // show microstates (limit to first 600 lines to avoid huge output)
+    const microOutEl = document.getElementById('microOutput');
+    let microText = `Total microstate (filtered) = ${filtered.length}\n\n`;
+    let limit = 600;
+    for (let i=0;i<filtered.length && i<limit;i++){
+        microText += `[${filtered[i].join(", ")}]\n`;
+    }
+    if (filtered.length > limit) microText += `\n... (${filtered.length - limit} microstates lainnya disembunyikan)\n`;
+    microOutEl.textContent = microText;
+
+    // build macro output and macro buttons
+    const macroOutEl = document.getElementById('macroOutput');
+    const macrosListEl = document.getElementById('macrosList');
+    macrosListEl.innerHTML = "";
+    let macroText = "";
+    macroStateData.forEach((m, idx) => {
+        const occ = m.occ.join(", ");
+        const Wdisp = m.Wstr;
+        // entropy unit option
+        let Sdisp = m.S;
+        const unit = document.getElementById('entropyUnit').value;
+        if (unit === 'k') {
+            Sdisp = m.S / kB;
+            Sdisp = Sdisp.toFixed(6) + " k";
+        } else {
+            Sdisp = m.S.toExponential(6) + " J/K";
+        }
+
+        macroText += `Macro ${idx+1}: [${occ}]  |  W = ${Wdisp}  |  microstates = ${m.countMicro}  |  S = ${Sdisp}\n\n`;
+
+        const btn = document.createElement('button');
+        btn.className = 'macroBtn';
+        btn.textContent = `Macro ${idx+1}`;
+        btn.title = `Occ: [${occ}] — W=${Wdisp}`;
+        btn.dataset.index = idx;
+        btn.onclick = () => selectMacro(idx);
+        macrosListEl.appendChild(btn);
+    });
+    if (macroStateData.length === 0) macroText = "Tidak ada macrostate: tidak ditemukan microstate dengan total energi tersebut.";
+    macroOutEl.textContent = macroText;
+
+    // select first macrostate by default (if exists)
+    if (macroStateData.length>0) selectMacro(0);
+    else {
+        // destroy chart if exists
+        if (myChart) { myChart.destroy(); myChart = null; }
+        document.getElementById('chartMeta').textContent = "";
+    }
+}
+
+// when a macro is selected, update chart and highlight button
+function selectMacro(idx) {
+    const buttons = Array.from(document.getElementsByClassName('macroBtn'));
+    buttons.forEach(b => b.classList.remove('active'));
+    const selBtn = buttons.find(b => Number(b.dataset.index) === idx);
+    if (selBtn) selBtn.classList.add('active');
+
+    const m = macroStateData[idx];
+    if (!m) return;
+
+    // prepare chart data: occupancy per energy level
+    const energyLabels = document.getElementById('energies').value.split(",").map(x=>x.trim());
+    const occ = m.occ;
+
+    // destroy previous chart
+    if (myChart) myChart.destroy();
+
+    const ctx = document.getElementById('macroChart').getContext('2d');
+    myChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: energyLabels.map((L) => (L + " E")),
+            datasets: [{
+                label: `Occupancy (Macro ${idx+1})`,
+                data: occ,
+                borderRadius: 6,
+                borderSkipped: false
+            }]
+        },
+        options: {
+            animation: { duration: 450 },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `n = ${context.raw}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: 'rgba(255,255,255,0.03)' },
+                    ticks: { color: '#cfe7ff' }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { precision:0, color: '#cfe7ff' },
+                    grid: { color: 'rgba(255,255,255,0.03)' }
+                }
+            }
+        }
+    });
+
+    // chart meta info: show W and S
+    const unit = document.getElementById('entropyUnit').value;
+    let Sdisp;
+    if (unit === 'k') {
+        Sdisp = (m.S / kB).toFixed(6) + " k";
+    } else {
+        Sdisp = m.S.toExponential(6) + " J/K";
+    }
+    document.getElementById('chartMeta').textContent = `Macro ${idx+1} — Occ: [${m.occ.join(", ")}]  •  W = ${m.Wstr}  •  S = ${Sdisp}`;
+}
+
+// handle sorting or unit changes: re-run calc if already computed
+document.getElementById('sortMacro').addEventListener('change', ()=> {
+    // if macroStateData exists, re-trigger formatting by re-calling doCalculation action without regenerating microstates
+    // simplest: simulate pressing calculate again
+    if (document.getElementById('summaryTitle').textContent.startsWith("Microstates untuk")) doCalculation();
+});
+document.getElementById('entropyUnit').addEventListener('change', ()=> {
+    // refresh macro outputs and chart meta
+    if (macroStateData && macroStateData.length>0) {
+        // re-render macro output and chart selection
+        // a hack: store current selected index
+        const activeBtn = document.querySelector('.macroBtn.active');
+        const sel = activeBtn ? Number(activeBtn.dataset.index) : 0;
+        // regenerate displayed macro output text
+        let macroText = "";
+        macroStateData.forEach((m, idx) => {
+            const occ = m.occ.join(", ");
+            const Wdisp = m.Wstr;
+            let Sdisp = m.S;
+            const unit = document.getElementById('entropyUnit').value;
+            if (unit === 'k') {
+                Sdisp = (m.S / kB).toFixed(6) + " k";
+            } else {
+                Sdisp = m.S.toExponential(6) + " J/K";
+            }
+            macroText += `Macro ${idx+1}: [${occ}]  |  W = ${Wdisp}  |  microstates = ${m.countMicro}  |  S = ${Sdisp}\n\n`;
+        });
+        document.getElementById('macroOutput').textContent = macroText;
+        selectMacro(sel);
+    }
+});
+</script>
+</body>
+</html>
